@@ -203,8 +203,10 @@ export default async function handle(
     // Parse filter parameters
     const linkIds = parseArrayParam(req.query.linkId as string | string[] | undefined);
     const viewerEmails = parseArrayParam(req.query.viewerEmail as string | string[] | undefined);
+    const viewIds = parseArrayParam(req.query.viewId as string | string[] | undefined);
     const excludeLinkIds = parseArrayParam(req.query.excludeLinkId as string | string[] | undefined);
     const excludeViewerEmails = parseArrayParam(req.query.excludeViewerEmail as string | string[] | undefined);
+    const excludeViewIds = parseArrayParam(req.query.excludeViewId as string | string[] | undefined);
 
     const userId = (session.user as CustomUser).id;
 
@@ -279,6 +281,9 @@ export default async function handle(
       if (viewerEmails.length > 0) {
         viewsWhereClause.viewerEmail = { in: viewerEmails };
       }
+      if (viewIds.length > 0) {
+        viewsWhereClause.id = { in: viewIds };
+      }
 
       // Add exclude filters
       if (excludeLinkIds.length > 0) {
@@ -291,6 +296,12 @@ export default async function handle(
         viewsWhereClause.viewerEmail = {
           ...viewsWhereClause.viewerEmail,
           notIn: excludeViewerEmails,
+        };
+      }
+      if (excludeViewIds.length > 0) {
+        viewsWhereClause.id = {
+          ...viewsWhereClause.id,
+          notIn: excludeViewIds,
         };
       }
 
@@ -307,8 +318,10 @@ export default async function handle(
           appliedFilters: {
             linkIds,
             viewerEmails,
+            viewIds,
             excludeLinkIds,
             excludeViewerEmails,
+            excludeViewIds,
           },
         });
       }
@@ -422,8 +435,10 @@ export default async function handle(
         appliedFilters: {
           linkIds,
           viewerEmails,
+          viewIds,
           excludeLinkIds,
           excludeViewerEmails,
+          excludeViewIds,
         },
       });
     } catch (error) {

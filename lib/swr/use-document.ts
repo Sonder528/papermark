@@ -118,8 +118,10 @@ interface ViewWithDuration extends View {
 type AppliedFilters = {
   linkIds: string[];
   viewerEmails: string[];
+  viewIds: string[];
   excludeLinkIds: string[];
   excludeViewerEmails: string[];
+  excludeViewIds: string[];
 };
 
 type TStatsData = {
@@ -134,8 +136,10 @@ type TStatsData = {
 export interface ViewFilters {
   linkIds?: string[];
   viewerEmails?: string[];
+  viewIds?: string[];
   excludeLinkIds?: string[];
   excludeViewerEmails?: string[];
+  excludeViewIds?: string[];
 }
 
 function buildFilterParams(filters: ViewFilters): string {
@@ -147,11 +151,17 @@ function buildFilterParams(filters: ViewFilters): string {
   if (filters.viewerEmails?.length) {
     params.push(`viewerEmail=${encodeURIComponent(filters.viewerEmails.join(","))}`);
   }
+  if (filters.viewIds?.length) {
+    params.push(`viewId=${encodeURIComponent(filters.viewIds.join(","))}`);
+  }
   if (filters.excludeLinkIds?.length) {
     params.push(`excludeLinkId=${encodeURIComponent(filters.excludeLinkIds.join(","))}`);
   }
   if (filters.excludeViewerEmails?.length) {
     params.push(`excludeViewerEmail=${encodeURIComponent(filters.excludeViewerEmails.join(","))}`);
+  }
+  if (filters.excludeViewIds?.length) {
+    params.push(`excludeViewId=${encodeURIComponent(filters.excludeViewIds.join(","))}`);
   }
 
   return params.length ? `&${params.join("&")}` : "";
