@@ -250,17 +250,21 @@ function ActiveFilters({
   onClear,
   linkOptions,
   viewerOptions,
+  viewOptions,
 }: {
   filters: ViewFilters;
   onClear: () => void;
   linkOptions: FilterOption[];
   viewerOptions: FilterOption[];
+  viewOptions: FilterOption[];
 }) {
   const hasActiveFilters =
     (filters.linkIds?.length ?? 0) > 0 ||
     (filters.viewerEmails?.length ?? 0) > 0 ||
+    (filters.viewIds?.length ?? 0) > 0 ||
     (filters.excludeLinkIds?.length ?? 0) > 0 ||
-    (filters.excludeViewerEmails?.length ?? 0) > 0;
+    (filters.excludeViewerEmails?.length ?? 0) > 0 ||
+    (filters.excludeViewIds?.length ?? 0) > 0;
 
   if (!hasActiveFilters) return null;
 
@@ -296,6 +300,18 @@ function ActiveFilters({
         >
           <span className="text-xs text-muted-foreground">Not Viewer:</span>
           {getLabel(email, viewerOptions)}
+        </Badge>
+      ))}
+      {filters.viewIds?.map((id) => (
+        <Badge key={`view-${id}`} variant="secondary" className="gap-1">
+          <span className="text-xs text-muted-foreground">View:</span>
+          {getLabel(id, viewOptions)}
+        </Badge>
+      ))}
+      {filters.excludeViewIds?.map((id) => (
+        <Badge key={`exclude-view-${id}`} variant="outline" className="gap-1">
+          <span className="text-xs text-muted-foreground">Not View:</span>
+          {getLabel(id, viewOptions)}
         </Badge>
       ))}
       <Button
@@ -382,21 +398,41 @@ export default function VisitorsTable({
     defaultValue: [],
   });
 
+  const [viewIds, setViewIds] = useQueryState<string[]>("viewId", {
+    parse: (value) => value.split(",").filter(Boolean),
+    serialize: (value) => value.join(","),
+    defaultValue: [],
+  });
+
+  const [excludeViewIds, setExcludeViewIds] = useQueryState<string[]>(
+    "excludeViewId",
+    {
+      parse: (value) => value.split(",").filter(Boolean),
+      serialize: (value) => value.join(","),
+      defaultValue: [],
+    },
+  );
+
   const [linkExcludeMode, setLinkExcludeMode] = useState(
     (excludeLinkIds?.length ?? 0) > 0,
   );
   const [viewerExcludeMode, setViewerExcludeMode] = useState(
     (excludeViewerEmails?.length ?? 0) > 0,
   );
+  const [viewExcludeMode, setViewExcludeMode] = useState(
+    (excludeViewIds?.length ?? 0) > 0,
+  );
 
   const filters: ViewFilters = useMemo(() => {
     return {
       linkIds: linkExcludeMode ? undefined : linkIds ?? [],
       viewerEmails: viewerExcludeMode ? undefined : viewerEmails ?? [],
+      viewIds: viewExcludeMode ? undefined : viewIds ?? [],
       excludeLinkIds: linkExcludeMode ? linkIds ?? [] : [],
       excludeViewerEmails: viewerExcludeMode ? viewerEmails ?? [] : [],
+      excludeViewIds: viewExcludeMode ? viewIds ?? [] : [],
     };
-  }, [linkIds, viewerEmails, linkExcludeMode, viewerExcludeMode]);
+  }, [linkIds, viewerEmails, viewIds, linkExcludeMode, viewerExcludeMode, viewExcludeMode]);
 
   const { views, mutate: mutateViews } = useDocumentVisits(
     currentPage,
@@ -442,6 +478,18 @@ export default function VisitorsTable({
     }));
   }, [views?.viewsWithDuration]);
 
+  const viewOptions = useMemo<FilterOption[]>(() => {
+    if (!views?.viewsWithDuration) return [];
+    return views.viewsWithDuration.map((view) => {
+      const name = view.viewerName || view.viewerEmail || "Anonymous";
+      const time = new Date(view.viewedAt).toLocaleString();
+      return {
+        value: view.id,
+        label: `${name} - ${time}`,
+      };
+    });
+  }, [views?.viewsWithDuration]);
+
   const handlePageSizeChange = (newSize: number) => {
     setPageSize(newSize);
     setCurrentPage(1);
@@ -461,6 +509,15 @@ export default function VisitorsTable({
       setExcludeViewerEmails(values.length > 0 ? values : null);
     } else {
       setViewerEmails(values.length > 0 ? values : null);
+    }
+    setCurrentPage(1);
+  };
+
+  const handleViewFilterChange = (values: string[]) => {
+    if (viewExcludeMode) {
+      setExcludeViewIds(values.length > 0 ? values : null);
+    } else {
+      setViewIds(values.length > 0 ? values : null);
     }
     setCurrentPage(1);
   };
@@ -489,13 +546,28 @@ export default function VisitorsTable({
     setCurrentPage(1);
   };
 
+  const handleViewExcludeModeChange = (enabled: boolean) => {
+    if (enabled) {
+      setExcludeViewIds(viewIds ?? null);
+      setViewIds(null);
+    } else {
+      setViewIds(excludeViewIds ?? null);
+      setExcludeViewIds(null);
+    }
+    setViewExcludeMode(enabled);
+    setCurrentPage(1);
+  };
+
   const handleClearAllFilters = () => {
     setLinkIds(null);
     setExcludeLinkIds(null);
     setViewerEmails(null);
     setExcludeViewerEmails(null);
+    setViewIds(null);
+    setExcludeViewIds(null);
     setLinkExcludeMode(false);
     setViewerExcludeMode(false);
+    setViewExcludeMode(false);
     setCurrentPage(1);
   };
 
@@ -540,8 +612,10 @@ export default function VisitorsTable({
   const hasActiveFilters =
     (filters.linkIds?.length ?? 0) > 0 ||
     (filters.viewerEmails?.length ?? 0) > 0 ||
+    (filters.viewIds?.length ?? 0) > 0 ||
     (filters.excludeLinkIds?.length ?? 0) > 0 ||
-    (filters.excludeViewerEmails?.length ?? 0) > 0;
+    (filters.excludeViewerEmails?.length ?? 0) > 0 ||
+    (filters.excludeViewIds?.length ?? 0) > 0;
 
   const displayCount = hasActiveFilters
     ? views?.filteredViews ?? views?.totalViews ?? 0
@@ -591,6 +665,17 @@ export default function VisitorsTable({
             excludeMode={viewerExcludeMode}
             onExcludeModeChange={handleViewerExcludeModeChange}
           />
+          <FilterSelect
+            options={viewOptions}
+            selectedValues={
+              viewExcludeMode ? excludeViewIds ?? [] : viewIds ?? []
+            }
+            onChange={handleViewFilterChange}
+            placeholder="Filter by view"
+            emptyMessage="No views available"
+            excludeMode={viewExcludeMode}
+            onExcludeModeChange={handleViewExcludeModeChange}
+          />
         </div>
 
         <ActiveFilters
@@ -598,6 +683,7 @@ export default function VisitorsTable({
           onClear={handleClearAllFilters}
           linkOptions={linkOptions}
           viewerOptions={viewerOptions}
+          viewOptions={viewOptions}
         />
       </div>
 
