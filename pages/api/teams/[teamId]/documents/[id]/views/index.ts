@@ -168,6 +168,14 @@ async function getDocumentViews(views: ViewWithExtras[], document: Document) {
   });
 }
 
+function parseArrayParam(param: string | string[] | undefined): string[] {
+  if (!param) return [];
+  if (Array.isArray(param)) {
+    return param.flatMap((p) => p.split(",").map((s) => s.trim()).filter(Boolean));
+  }
+  return param.split(",").map((s) => s.trim()).filter(Boolean);
+}
+
 export default async function handle(
   req: NextApiRequest,
   res: NextApiResponse,
@@ -191,6 +199,12 @@ export default async function handle(
         ? 10
         : Math.min(Math.max(rawLimit, 1), 100); // Min 1, Max 100
     const offset = (page - 1) * limit;
+
+    // Parse filter parameters
+    const linkIds = parseArrayParam(req.query.linkId as string | string[] | undefined);
+    const viewerEmails = parseArrayParam(req.query.viewerEmail as string | string[] | undefined);
+    const excludeLinkIds = parseArrayParam(req.query.excludeLinkId as string | string[] | undefined);
+    const excludeViewerEmails = parseArrayParam(req.query.excludeViewerEmail as string | string[] | undefined);
 
     const userId = (session.user as CustomUser).id;
 
@@ -247,8 +261,8 @@ export default async function handle(
 
       const pauseStartedAt = team.pauseStartsAt;
 
-      // Build where clause for views - if team is paused, only show views before pause date
-      const viewsWhereClause = {
+      // Build where clause for views with filters
+      const viewsWhereClause: any = {
         documentId: docId,
         isArchived: false,
         ...(pauseStartedAt && {
@@ -257,6 +271,28 @@ export default async function handle(
           },
         }),
       };
+
+      // Add include filters
+      if (linkIds.length > 0) {
+        viewsWhereClause.linkId = { in: linkIds };
+      }
+      if (viewerEmails.length > 0) {
+        viewsWhereClause.viewerEmail = { in: viewerEmails };
+      }
+
+      // Add exclude filters
+      if (excludeLinkIds.length > 0) {
+        viewsWhereClause.linkId = {
+          ...viewsWhereClause.linkId,
+          notIn: excludeLinkIds,
+        };
+      }
+      if (excludeViewerEmails.length > 0) {
+        viewsWhereClause.viewerEmail = {
+          ...viewsWhereClause.viewerEmail,
+          notIn: excludeViewerEmails,
+        };
+      }
 
       // Check if document has any views first to avoid expensive query
       const viewCount = await prisma.view.count({
@@ -268,26 +304,26 @@ export default async function handle(
           viewsWithDuration: [],
           hiddenViewCount: 0,
           totalViews: 0,
+          appliedFilters: {
+            linkIds,
+            viewerEmails,
+            excludeLinkIds,
+            excludeViewerEmails,
+          },
         });
       }
 
       const views = await prisma.view.findMany({
         skip: offset,
         take: limit,
-        where: {
-          documentId: docId,
-          ...(pauseStartedAt && {
-            viewedAt: {
-              lt: pauseStartedAt,
-            },
-          }),
-        },
+        where: viewsWhereClause,
         orderBy: {
           viewedAt: "desc",
         },
         include: {
           link: {
             select: {
+              id: true,
               name: true,
             },
           },
@@ -381,7 +417,14 @@ export default async function handle(
         viewsWithDuration,
         hiddenViewCount: totalHiddenViews,
         totalViews: totalViewCount,
-        hiddenFromPause: hiddenViewsFromPause, // Optional: to show specific pause-related hidden count
+        filteredViews: viewCount,
+        hiddenFromPause: hiddenViewsFromPause,
+        appliedFilters: {
+          linkIds,
+          viewerEmails,
+          excludeLinkIds,
+          excludeViewerEmails,
+        },
       });
     } catch (error) {
       log({

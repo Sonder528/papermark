@@ -94,6 +94,7 @@ interface ViewWithDuration extends View {
   totalDuration: number;
   completionRate: number;
   link: {
+    id: string;
     name: string | null;
   };
   feedbackResponse: {
@@ -114,14 +115,53 @@ interface ViewWithDuration extends View {
   versionNumPages: number;
 }
 
+type AppliedFilters = {
+  linkIds: string[];
+  viewerEmails: string[];
+  excludeLinkIds: string[];
+  excludeViewerEmails: string[];
+};
+
 type TStatsData = {
   hiddenViewCount: number;
   viewsWithDuration: ViewWithDuration[];
   totalViews: number;
+  filteredViews?: number;
   hiddenFromPause: number;
+  appliedFilters?: AppliedFilters;
 };
 
-export function useDocumentVisits(page: number, limit: number) {
+export interface ViewFilters {
+  linkIds?: string[];
+  viewerEmails?: string[];
+  excludeLinkIds?: string[];
+  excludeViewerEmails?: string[];
+}
+
+function buildFilterParams(filters: ViewFilters): string {
+  const params: string[] = [];
+
+  if (filters.linkIds?.length) {
+    params.push(`linkId=${encodeURIComponent(filters.linkIds.join(","))}`);
+  }
+  if (filters.viewerEmails?.length) {
+    params.push(`viewerEmail=${encodeURIComponent(filters.viewerEmails.join(","))}`);
+  }
+  if (filters.excludeLinkIds?.length) {
+    params.push(`excludeLinkId=${encodeURIComponent(filters.excludeLinkIds.join(","))}`);
+  }
+  if (filters.excludeViewerEmails?.length) {
+    params.push(`excludeViewerEmail=${encodeURIComponent(filters.excludeViewerEmails.join(","))}`);
+  }
+
+  return params.length ? `&${params.join("&")}` : "";
+}
+
+export function useDocumentVisits(
+  page: number,
+  limit: number,
+  filters: ViewFilters = {},
+) {
   const router = useRouter();
   const teamInfo = useTeam();
   const teamId = teamInfo?.currentTeam?.id;
@@ -130,9 +170,11 @@ export function useDocumentVisits(page: number, limit: number) {
     id: string;
   };
 
+  const filterParams = buildFilterParams(filters);
+
   const cacheKey =
     teamId && id
-      ? `/api/teams/${teamId}/documents/${id}/views?page=${page}&limit=${limit}`
+      ? `/api/teams/${teamId}/documents/${id}/views?page=${page}&limit=${limit}${filterParams}`
       : null;
 
   const {
