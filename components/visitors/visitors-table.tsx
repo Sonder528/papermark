@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
 
 import { useTeam } from "@/context/team-context";
 import { PlanEnum } from "@/ee/stripe/constants";
@@ -434,6 +434,36 @@ export default function VisitorsTable({
     };
   }, [linkIds, viewerEmails, viewIds, linkExcludeMode, viewerExcludeMode, viewExcludeMode]);
 
+  useEffect(() => {
+    const hasExclude = (excludeLinkIds?.length ?? 0) > 0;
+    const hasInclude = (linkIds?.length ?? 0) > 0;
+    if (hasExclude && !linkExcludeMode) {
+      setLinkExcludeMode(true);
+    } else if (hasInclude && linkExcludeMode) {
+      setLinkExcludeMode(false);
+    }
+  }, [excludeLinkIds, linkIds, linkExcludeMode]);
+
+  useEffect(() => {
+    const hasExclude = (excludeViewerEmails?.length ?? 0) > 0;
+    const hasInclude = (viewerEmails?.length ?? 0) > 0;
+    if (hasExclude && !viewerExcludeMode) {
+      setViewerExcludeMode(true);
+    } else if (hasInclude && viewerExcludeMode) {
+      setViewerExcludeMode(false);
+    }
+  }, [excludeViewerEmails, viewerEmails, viewerExcludeMode]);
+
+  useEffect(() => {
+    const hasExclude = (excludeViewIds?.length ?? 0) > 0;
+    const hasInclude = (viewIds?.length ?? 0) > 0;
+    if (hasExclude && !viewExcludeMode) {
+      setViewExcludeMode(true);
+    } else if (hasInclude && viewExcludeMode) {
+      setViewExcludeMode(false);
+    }
+  }, [excludeViewIds, viewIds, viewExcludeMode]);
+
   const { views, mutate: mutateViews } = useDocumentVisits(
     currentPage,
     pageSize,
@@ -482,10 +512,12 @@ export default function VisitorsTable({
     if (!views?.viewsWithDuration) return [];
     return views.viewsWithDuration.map((view) => {
       const name = view.viewerName || view.viewerEmail || "Anonymous";
-      const time = new Date(view.viewedAt).toLocaleString();
+      const time = timeAgo(view.viewedAt);
+      const linkName = view.link?.name || view.linkId || "Unknown link";
+      const shortId = view.id.slice(0, 8);
       return {
         value: view.id,
-        label: `${name} - ${time}`,
+        label: `${name} · ${linkName} · ${time} (#${shortId})`,
       };
     });
   }, [views?.viewsWithDuration]);
